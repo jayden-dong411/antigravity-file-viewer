@@ -1354,22 +1354,45 @@ async function initSidecar() {
     render();
   }
 
-  // Live-sync when agent opens a new document via open_office_viewer
-  window.setInterval(async () => {
-    try {
-      const res = await callBackend('app_get_recent', {});
-      const sc = res.structuredContent || {};
-      const active = sc.active as { filePath?: string; updatedAt?: number } | null;
-      if (active?.filePath && active.updatedAt && active.updatedAt > lastActiveUpdatedAt) {
-        lastActiveUpdatedAt = active.updatedAt;
-        if (active.filePath !== state.doc?.filePath) {
-          await loadFileByPath(active.filePath);
+  // Live-sync when agent opens a new document via open_file_viewer
+  // Pause when tab is hidden, prevent overlapping requests, and back off on errors
+  let pollInFlight = false;
+  let consecutiveFailures = 0;
+  let pollDelay = 4000;
+  const schedulePoll = () => {
+    window.setTimeout(async () => {
+      if (!document.hidden && !pollInFlight) {
+        pollInFlight = true;
+        try {
+          const res = await callBackend('app_get_recent', {});
+          if (res.isError) throw new Error('poll error');
+          consecutiveFailures = 0;
+          pollDelay = 4000;
+          const sc = res.structuredContent || {};
+          const active = sc.active as { filePath?: string; updatedAt?: number } | null;
+          if (active?.filePath && active.updatedAt && active.updatedAt > lastActiveUpdatedAt) {
+            lastActiveUpdatedAt = active.updatedAt;
+            if (active.filePath !== state.doc?.filePath) {
+              await loadFileByPath(active.filePath);
+            }
+          }
+        } catch {
+          consecutiveFailures++;
+          pollDelay = Math.min(30000, 4000 * Math.pow(2, Math.min(consecutiveFailures, 3)));
+        } finally {
+          pollInFlight = false;
         }
       }
-    } catch {
-      // Ignore transient poll errors
+      schedulePoll();
+    }, pollDelay);
+  };
+  schedulePoll();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      consecutiveFailures = 0;
+      pollDelay = 4000;
     }
-  }, 2000);
+  });
 }
 
 async function init() {

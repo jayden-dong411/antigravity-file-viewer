@@ -459,16 +459,23 @@ export async function loadOfficeFile(filePath, options = {}) {
   const fileName = path.basename(resolved);
   const ext = path.extname(fileName).toLowerCase();
 
-  // Streamed formats (PDF / Audio / Video): skip reading full file into memory
-  if (ext === '.pdf' || VIDEO_EXTS.has(ext) || AUDIO_EXTS.has(ext)) {
+  // Streamed formats (PDF / Audio / Video / Sidecar raster images): skip reading full file into memory
+  if (
+    ext === '.pdf' ||
+    VIDEO_EXTS.has(ext) ||
+    AUDIO_EXTS.has(ext) ||
+    (options.sidecar && IMAGE_EXTS.has(ext) && ext !== '.svg')
+  ) {
     const parsed =
       ext === '.pdf'
         ? { kind: 'pdf' }
-        : {
-            kind: 'media',
-            mediaType: VIDEO_EXTS.has(ext) ? 'video' : 'audio',
-            mime: mimeFromExt(fileName) || (VIDEO_EXTS.has(ext) ? 'video/mp4' : 'audio/mpeg'),
-          };
+        : IMAGE_EXTS.has(ext)
+          ? { kind: 'image', mime: mimeFromExt(fileName) || 'image/png', isSvg: false }
+          : {
+              kind: 'media',
+              mediaType: VIDEO_EXTS.has(ext) ? 'video' : 'audio',
+              mime: mimeFromExt(fileName) || (VIDEO_EXTS.has(ext) ? 'video/mp4' : 'audio/mpeg'),
+            };
     return {
       filePath: resolved,
       fileName,

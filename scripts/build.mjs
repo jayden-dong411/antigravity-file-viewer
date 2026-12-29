@@ -996,7 +996,8 @@ const result = await esbuild.build({
   write: false,
 });
 
-const jsCode = result.outputFiles[0].text.replace(/<\/script>/gi, '<\\/script>');
+const rawJs = result.outputFiles[0].text;
+const inlineJsCode = rawJs.replace(/<\/script>/gi, '<\\/script>');
 const darkModeFallback = `
 @media (prefers-color-scheme: dark) {
   :root {
@@ -1020,28 +1021,43 @@ const darkModeFallback = `
 }
 `;
 
-const makeHtml = (mode) => `<!doctype html>
+const makeAppHtml = () => `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>File Viewer</title>
-  <style>${mode === 'sidecar' ? darkModeFallback : ''}${CSS}</style>
+  <style>${CSS}</style>
 </head>
 <body>
   <div id="app"></div>
-  ${mode === 'sidecar' ? '<script>window.__FILE_VIEWER_MODE__="sidecar";</script>' : ''}
-  <script>${jsCode}</script>
+  <script>${inlineJsCode}</script>
+</body>
+</html>`;
+
+const makeSidecarHtml = () => `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>File Viewer</title>
+  <style>${darkModeFallback}${CSS}</style>
+</head>
+<body>
+  <div id="app"></div>
+  <script>window.__FILE_VIEWER_MODE__="sidecar";</script>
+  <script src="/sidecar.js"></script>
 </body>
 </html>`;
 
 await fs.mkdir(path.join(ROOT, 'dist'), { recursive: true });
-const appHtml = makeHtml('mcp-app');
-const sidecarHtml = makeHtml('sidecar');
+const appHtml = makeAppHtml();
+const sidecarHtml = makeSidecarHtml();
 await fs.writeFile(path.join(ROOT, 'dist', 'app.html'), appHtml, 'utf8');
 await fs.writeFile(path.join(ROOT, 'dist', 'sidecar.html'), sidecarHtml, 'utf8');
+await fs.writeFile(path.join(ROOT, 'dist', 'sidecar.js'), rawJs, 'utf8');
 console.log(
-  `Built dist/app.html (${(Buffer.byteLength(appHtml) / 1024).toFixed(1)} KB) and dist/sidecar.html (${(
+  `Built dist/app.html (${(Buffer.byteLength(appHtml) / 1024).toFixed(1)} KB), dist/sidecar.html (${(
     Buffer.byteLength(sidecarHtml) / 1024
-  ).toFixed(1)} KB)`,
+  ).toFixed(1)} KB), and dist/sidecar.js (${(Buffer.byteLength(rawJs) / 1024).toFixed(1)} KB)`,
 );

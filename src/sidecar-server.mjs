@@ -16,6 +16,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(__dirname, '..');
 const HTML_PATH = path.join(PLUGIN_ROOT, 'dist', 'sidecar.html');
+const JS_PATH = path.join(PLUGIN_ROOT, 'dist', 'sidecar.js');
 const DATA_DIR =
   process.env.FILE_VIEWER_DATA_DIR ||
   path.join(os.homedir(), '.gemini', 'antigravity', 'plugin_data', 'file-viewer');
@@ -165,6 +166,16 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === 'GET' && pathname === '/sidecar.js') {
+      const js = await fs.readFile(JS_PATH);
+      res.writeHead(200, {
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+      });
+      res.end(js);
+      return;
+    }
+
     if (req.method === 'GET' && pathname.startsWith('/vendor/pdfjs/')) {
       const fileName = path.basename(pathname);
       if (fileName !== 'pdf.min.mjs' && fileName !== 'pdf.worker.min.mjs') {
@@ -267,7 +278,7 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && pathname === '/api/load') {
       const body = await readJsonBody(req);
-      const data = await loadOfficeFile(body.filePath, { maxRows: body.maxRows });
+      const data = await loadOfficeFile(body.filePath, { maxRows: body.maxRows, sidecar: true });
       const recent = await addRecent(data);
       const siteUrl =
         data.kind === 'html' && data.filePath
